@@ -12,13 +12,15 @@ testthat::test_that("input args are as expected", {
       minAge = "12", # character instead of number
       maxAge = c(1, 2), # two numbers provided
       startDate = "2021-08-31", # character instead of Date
+      useMaxStartDate = "TRUE", # character instead of logical
+      maxStartDate = TRUE, # logical instead of NULL or date
       endDate = "2020-06-28", # character instead of Date
       samePregDiffDates = "first", # not a choice, should be "earliest"
       sex = "femle", # typo
       outcomeIds = c("test1", "test2", "test3"), # character vec instead of numeric
       .softValidation = c(TRUE, FALSE) # length 2 instead of 1
     ),
-    "13 assertions failed:"
+    "15 assertions failed:"
   )
 
 
@@ -47,6 +49,8 @@ testthat::test_that("input args are as expected", {
       minAge = 55, # greater than maxAge
       maxAge = 12, # less than minAge
       startDate = as.Date("2021-08-31", "%Y-%m-%d"),
+      useMaxStartDate = FALSE,
+      maxStartDate = NULL,
       endDate = NULL,
       samePregDiffDates = "earLiest",
       sex = NULL, # NULL instead of "Female", "Male" or c("Female", "Male")
@@ -193,6 +197,8 @@ testthat::test_that("Filtering of pregnancy_cohort with defaults occurs as expec
     maxAge = 55, # default
     samePregDiffDates = "None", # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     sex = "Female", # default
     outcomeIds = NULL, # default
@@ -400,6 +406,8 @@ testthat::test_that("Filtering on GestationalDuration goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "None", # default
     sex = "Female", # default
@@ -504,6 +512,8 @@ testthat::test_that("Filtering on Age goes as expected", {
     minAge = 21,
     maxAge = 27,
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "None", # default
     sex = "Female", # default
@@ -581,7 +591,7 @@ testthat::test_that("Filtering on Age goes as expected", {
   )
 })
 
-testthat::test_that("Filtering on startDate goes as expected", {
+testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartDate = NULL goes as expected", {
   cdm <- PETConnector::createPregnancyCohort(
     cdm = cdm,
     petTable = "pregnancy",
@@ -594,6 +604,8 @@ testthat::test_that("Filtering on startDate goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = as.Date("2019-12-31", "%Y-%m-%d"),
+    useMaxStartDate = TRUE,
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "None", # default
     sex = "Female", # default
@@ -637,18 +649,112 @@ testthat::test_that("Filtering on startDate goes as expected", {
 
   # Check of attrition table ----
   attrition_subset <- attrition_tbl %>%
-    dplyr::filter(reason_id == 12) # 12, Pregnancy start >= 2019-12-31 and < 2024-01-01 (end of database - 1 year
+    dplyr::filter(reason_id == 12) # 12, Pregnancy start >= 2019-12-31 and <= 2024-01-01 (end of database - 365 days)
 
   expect_equal(
     attrition_subset %>%
       dplyr::pull(excluded_records),
-    1 # 1 pregnancy record for subject 11 before this
+    1 # pregnnacy 11 (person 18) excluded, pregnancy starts on 2013-09-27
   )
 
   expect_equal(
     attrition_subset %>%
       dplyr::pull(excluded_subjects),
     1
+  )
+})
+
+testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartDate = '2021-04-10' goes as expected", {
+  cdm <- PETConnector::createPregnancyCohort(
+    cdm = cdm,
+    petTable = "pregnancy",
+    petSchema = "main",
+    pregnancyCohortTableName = "pregnancy_cohort", # default
+    pregnancyCohortName = "pregnancy", # default
+    cohortDefinitionID = 101, # default
+    minGestationalDuration = 0, # default
+    maxGestationalDuration = 308, # default
+    minAge = 12, # default
+    maxAge = 55, # default
+    startDate = as.Date("2019-12-31", "%Y-%m-%d"),
+    useMaxStartDate = TRUE,
+    maxStartDate = as.Date("2021-04-10", "%Y-%m-%d"),
+    endDate = NULL, # default
+    samePregDiffDates = "None", # default
+    sex = "Female", # default
+    outcomeIds = NULL, # default
+    .softValidation = FALSE # default
+  )
+
+  attrition_tbl <- omopgenerics::attrition(cdm[["pregnancy_cohort"]])
+
+  pregnancy_cohort <- cdm[["pregnancy_cohort"]] %>%
+    dplyr::collect()
+
+  # Sanity that only those pregnancies included with defaults are included here
+  expect_equal(
+    nrow(dplyr::anti_join(pregnancy_cohort, includedWithDefaults)),
+    0
+  )
+
+  # With startDate value + maxStartDate value, we expect 5 pregnancies in pregnancy_extension table ----
+  expect_equal(
+    nrow(pregnancy_cohort),
+    5
+  )
+
+  # Pregnancy starts before our startDate ----
+  outsideStartDate <- pregnancy_cohort %>%
+    dplyr::filter(subject_id == 18 & pregnancy_id == 11)
+
+  expect_equal(
+    nrow(outsideStartDate),
+    0
+  )
+
+  # Pregnancy on start date OR max start date
+  onStartDate <- pregnancy_cohort %>%
+    dplyr::filter(
+      subject_id == 14 & pregnancy_id == 8
+      | subject_id == 11 & pregnancy_id == 6 # on max start date
+      | subject_id == 100 & pregnancy_id == 100 # on max start date
+      | subject_id == 102 & pregnancy_id == 71 # on max start date
+      | subject_id == 107 & pregnancy_id == 47 # on max start date
+      )
+
+  expect_equal(
+    nrow(onStartDate), # to sanity check that these specifically are still included
+    5
+  )
+
+  # Pregnancy start after our maxStartDate
+  afterMaxStartDate <- pregnancy_cohort %>%
+    dplyr::filter(
+      subject_id == 9 & pregnancy_id == 4
+      | subject_id == 107 & pregnancy_id == 48
+      | subject_id == 9 & pregnancy_id == 5
+      | subject_id == 17 & pregnancy_id == 10
+    )
+
+  expect_equal(
+    nrow(afterMaxStartDate),
+    0
+  )
+
+  # Check of attrition table ----
+  attrition_subset <- attrition_tbl %>%
+    dplyr::filter(reason_id == 12) # 12, Pregnancy start >= 2019-12-31 and <= 2021-04-10
+
+  expect_equal(
+    attrition_subset %>%
+      dplyr::pull(excluded_records),
+    5
+  )
+
+  expect_equal(
+    attrition_subset %>%
+      dplyr::pull(excluded_subjects),
+    3
   )
 })
 
@@ -665,6 +771,8 @@ testthat::test_that("Filtering on endDate goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = as.Date("2022-01-07", "%Y-%m-%d"),
     samePregDiffDates = "None", # default
     sex = "Female", # default
@@ -745,6 +853,8 @@ testthat::test_that("Filtering on startDate AND endDate goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = as.Date("2019-12-31", "%Y-%m-%d"),
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = as.Date("2022-01-07", "%Y-%m-%d"),
     samePregDiffDates = "None", # default
     sex = "Female", # default
@@ -799,7 +909,7 @@ testthat::test_that("Filtering on startDate AND endDate goes as expected", {
 
   # Check of attrition table ----
   attrition_subset <- attrition_tbl %>%
-    dplyr::filter(reason_id == 12 | reason_id == 13) # 12, Pregnancy start >= 2019-12-31 and < 2024-01-01 (end of database - 1 year); 13, Pregnancy end <= 2022-01-07
+    dplyr::filter(reason_id == 12 | reason_id == 13) # 12, Pregnancy start >= 2019-12-31 and <= 2024-02-27 (end of database - 308 days); 13, Pregnancy end <= 2022-01-07
 
   expect_equal(
     attrition_subset %>%
@@ -826,6 +936,8 @@ testthat::test_that("Filtering with samePregDiffDates = 'Earliest' goes as expec
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "Earliest",
     sex = "Female", # default
@@ -894,6 +1006,8 @@ testthat::test_that("Filtering with samePregDiffDates = 'Latest' goes as expecte
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "Latest",
     sex = "Female", # default
@@ -963,6 +1077,8 @@ testthat::test_that("Filtering on sex goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "None",
     sex = "Male", # default
@@ -1012,6 +1128,8 @@ testthat::test_that("Filtering when .softValidation = TRUE goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "Latest",
     sex = "Female", # default
@@ -1067,6 +1185,8 @@ testthat::test_that("Filtering on outcome goes as expected", {
     minAge = 12, # default
     maxAge = 55, # default
     startDate = NULL, # default
+    useMaxStartDate = FALSE, # default
+    maxStartDate = NULL, # default
     endDate = NULL, # default
     samePregDiffDates = "None",
     sex = "Female", # default

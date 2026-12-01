@@ -240,23 +240,47 @@ filterMultiplePregnancies <- function(cdm, samePregDiffDates, pregnancyCohortTab
   return(cdm)
 }
 
-filterStudyPeriod <- function(tbl, startDate, endDate, pregnancyCohortTableName) {
+filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, endDate, pregnancyCohortTableName) {
   cdm <- attr(tbl, "cdm_reference")
   snap <- CDMConnector::snapshot(cdm = cdm)
-  maxStartDate <- as.Date(snap$latest_observation_period_end_date) - 365
 
-  if (is.null(startDate) & is.null(endDate)) {
+  # If a maxStartDate should be used, but none has been provided
+  if (isTRUE(useMaxStartDate) & is.null(maxStartDate)) {
+    maxStartDate <- as.Date(snap$latest_observation_period_end_date) - 365
+    maxMessage <- paste0("(end of database - 365 days)") # message for cohort attrition
+  } else if (isTRUE(useMaxStartDate) & !is.null(maxStartDate)) {
+    maxStartDate <- maxStartDate
+    maxMessage <- ""
+  }
+
+  if (is.null(startDate) & is.null(endDate) & useMaxStartDate == FALSE) {
     tbl %>%
       omopgenerics::recordCohortAttrition(reason = "Restrictions on pregnancy start and/or end date: NONE")
   }
 
-  if (!is.null(startDate)) {
+  if (!is.null(startDate) & useMaxStartDate == TRUE) {
     tbl <- tbl %>%
       dplyr::filter(
         .data$pregnancy_start_date >= as.Date(startDate),
-        .data$pregnancy_start_date < maxStartDate
+        .data$pregnancy_start_date <= maxStartDate
       ) %>%
-      omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start >= %s and < %s (end of database - 1 year)", startDate, maxStartDate))
+      omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start >= %s and <= %s %s", startDate, maxStartDate, maxMessage))
+  }
+
+  if (!is.null(startDate) & useMaxStartDate == FALSE) {
+    tbl <- tbl %>%
+      dplyr::filter(
+        .data$pregnancy_start_date >= as.Date(startDate)
+      ) %>%
+      omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start >= %s", startDate))
+  }
+
+  if (is.null(startDate) & useMaxStartDate == TRUE) {
+    tbl <- tbl %>%
+      dplyr::filter(
+        .data$pregnancy_start_date <= maxStartDate
+      ) %>%
+      omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start <= %s %s", maxStartDate, maxMessage))
   }
 
   if (!is.null(endDate)) {
@@ -284,11 +308,11 @@ filterStudyPeriod <- function(tbl, startDate, endDate, pregnancyCohortTableName)
   # 4. non-Null start + non-Null end, works (setting of tbl <- tbl is necessary here to apply then endDate filtering on the already startDate filtered tbl)
 }
 
-inclusionCriteria <- function(tbl, minAge, maxAge, sex, startDate, endDate, outcomeIds, pregnancyCohortTableName) {
+inclusionCriteria <- function(tbl, minAge, maxAge, sex, startDate, useMaxStartDate, maxStartDate, endDate, outcomeIds, pregnancyCohortTableName) {
   tbl %>%
     inclusionAge(minAge, maxAge, pregnancyCohortTableName) %>%
     inclusionSex(sex, pregnancyCohortTableName) %>%
-    filterStudyPeriod(startDate, endDate, pregnancyCohortTableName) %>%
+    filterStudyPeriod(startDate, useMaxStartDate, maxStartDate, endDate, pregnancyCohortTableName) %>%
     filterPregnancyOutcome(outcomeIds, pregnancyCohortTableName)
 }
 
@@ -344,6 +368,8 @@ filterPregnancyOutcome <- function(tbl, outcomeIds, pregnancyCohortTableName) {
 #' @param minAge (`numeric(1)`: `12`) Minimum age to include.
 #' @param maxAge (`numeric(1)`: `55`) Maximum age to include.
 #' @param startDate (`Date(1)`: `NULL`) Earliest pregnancy start date to include, e.g. as.Date("2001-09-20", "%Y-%m-%d")
+#' @param useMaxStartDate (`logical(1)`: `FALSE`) Should an upper limit be used for the start date? Default is FALSE!
+#' @param maxStartDate (`Date(1)`: `NULL`) The maximum start date to include when useMaxStartDate is TRUE! If left NULL, maxStartDate will be calculated as end of database - 365.  Otherwise provide a date, e.g. as.Date("2001-09-20", "%Y-%m-%d")
 #' @param endDate (`Date(1)`: `NULL`) Latest pregnancy end date to include, e.g as.Date("10/20/21", "%m/%d/%y")
 #' @param sex (`character(2)`: `"Female"`) Sexes to include. One of or both `c("Female", "Male")`.
 #' @param outcomeIds  (`numeric(n)`: `NULL`) Vector of IDs to filter pregnancy outcomes
@@ -388,6 +414,8 @@ createPregnancyCohort <- function(
     minAge = 12,
     maxAge = 55,
     startDate = NULL,
+    useMaxStartDate = FALSE,
+    maxStartDate = NULL,
     endDate = NULL,
     sex = "Female",
     outcomeIds = NULL,
@@ -407,6 +435,8 @@ createPregnancyCohort <- function(
   checkmate::assertNumber(x = minAge, upper = maxAge, finite = TRUE, add = assertions) # shouldn't be larger than provided max age
   checkmate::assertNumber(x = maxAge, lower = minAge, finite = TRUE, add = assertions) # shouldn't be smaller than provided min age
   checkmate::assertDate(x = startDate, len = 1, null.ok = TRUE, add = assertions)
+  checkmate::assertLogical(x = useMaxStartDate, len = 1, add = assertions)
+  checkmate::assertDate(x = maxStartDate, len = 1, null.ok = TRUE, add = assertions)
   checkmate::assertDate(x = endDate, len = 1, null.ok = TRUE, add = assertions)
   checkmate::assertChoice(x = stringr::str_to_sentence(samePregDiffDates), choices = c("None", "Earliest", "Latest"), null.ok = FALSE, add = assertions)
   checkmate::assertSubset(x = stringr::str_to_sentence(sex), choices = c("Female", "Male"), empty.ok = FALSE, add = assertions) # throw error for null unlike assertChoice
@@ -455,6 +485,8 @@ createPregnancyCohort <- function(
       maxAge = maxAge,
       sex = stringr::str_to_sentence(sex),
       startDate = startDate,
+      useMaxStartDate = useMaxStartDate,
+      maxStartDate = maxStartDate,
       endDate = endDate,
       outcomeIds = outcomeIds,
       pregnancyCohortTableName = pregnancyCohortTableName

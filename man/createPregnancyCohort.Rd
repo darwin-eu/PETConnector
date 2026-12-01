@@ -17,6 +17,8 @@ createPregnancyCohort(
   minAge = 12,
   maxAge = 55,
   startDate = NULL,
+  useMaxStartDate = FALSE,
+  maxStartDate = NULL,
   endDate = NULL,
   sex = "Female",
   outcomeIds = NULL,
@@ -47,6 +49,10 @@ createPregnancyCohort(
 \item{maxAge}{(\code{numeric(1)}: \code{55}) Maximum age to include.}
 
 \item{startDate}{(\code{Date(1)}: \code{NULL}) Earliest pregnancy start date to include, e.g. as.Date("2001-09-20", "\%Y-\%m-\%d")}
+
+\item{useMaxStartDate}{(\code{logical(1)}: \code{FALSE}) Should an upper limit be used for the start date? Default is FALSE!}
+
+\item{maxStartDate}{(\code{Date(1)}: \code{NULL}) The maximum start date to include when useMaxStartDate is TRUE! If left NULL, maxStartDate will be calculated as end of database - 365.  Otherwise provide a date, e.g. as.Date("2001-09-20", "\%Y-\%m-\%d")}
 
 \item{endDate}{(\code{Date(1)}: \code{NULL}) Latest pregnancy end date to include, e.g as.Date("10/20/21", "\%m/\%d/\%y")}
 
