@@ -592,6 +592,35 @@ testthat::test_that("Filtering on Age goes as expected", {
 })
 
 testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartDate = NULL goes as expected", {
+  pregnancy_addition <- tibble::tibble(
+    person_id = as.integer(c(18)),
+    pregnancy_id = as.integer(c(500)),
+    pregnancy_start_date = as.Date(c("2024-01-02"), "%Y-%m-%d"),
+    pregnancy_end_date = as.Date(c("2024-08-10"), "%Y-%m-%d"),
+    gestational_length_in_day = as.integer(c(280)),
+    pregnancy_outcome = as.integer(c(4092289)),
+    pregnancy_mode_delivery = as.integer(c(4125611)),
+    pregnancy_single = as.integer(c(4188539)),
+    pre_pregnancy_smoking = as.integer(c(4188540))
+  )
+
+  pregnancy <- cdm$pregnancy %>%
+    dplyr::collect() %>%
+    dplyr::mutate(
+      pregnancy_start_date = as.Date(pregnancy_start_date, "%Y-%m-%d"),
+      pregnancy_end_date = as.Date(pregnancy_end_date, "%Y-%m-%d")
+    ) %>%
+    dplyr::bind_rows(pregnancy_addition)
+
+  # overwrite the pregnancy table to include the new addition
+  cdm <- omopgenerics::insertTable(
+    cdm = cdm,
+    name = "pregnancy",
+    table = pregnancy,
+    overwrite = TRUE,
+    temporary = FALSE
+  )
+
   cdm <- PETConnector::createPregnancyCohort(
     cdm = cdm,
     petTable = "pregnancy",
@@ -654,7 +683,7 @@ testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartD
   expect_equal(
     attrition_subset %>%
       dplyr::pull(excluded_records),
-    1 # pregnnacy 11 (person 18) excluded, pregnancy starts on 2013-09-27
+    2 # pregnancy 11 (person 18) excluded (pregnancy starts on 2013-09-27) AND pregnancy 500 (person 18) excluded (pregnancy starts on 2024-01-02)
   )
 
   expect_equal(
@@ -662,6 +691,11 @@ testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartD
       dplyr::pull(excluded_subjects),
     1
   )
+
+  # Clean up
+  cdm$pregnancy <- cdm$pregnancy %>%
+    dplyr::filter(!(person_id == 18 & pregnancy_id == 500)) %>%
+    dplyr::compute(name = "pregnancy", overwrite = TRUE)
 })
 
 testthat::test_that("Filtering on startDate + useMaxStartDate = TRUE + maxStartDate = '2021-04-10' goes as expected", {
