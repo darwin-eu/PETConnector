@@ -240,25 +240,8 @@ filterMultiplePregnancies <- function(cdm, samePregDiffDates, pregnancyCohortTab
   return(cdm)
 }
 
-filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, endDate, pregnancyCohortTableName) {
-  cdm <- attr(tbl, "cdm_reference")
-  snap <- CDMConnector::snapshot(cdm = cdm)
-
-  # If a maxStartDate should be used, but none has been provided
-  if (isTRUE(useMaxStartDate) & is.null(maxStartDate)) {
-    maxStartDate <- as.Date(snap$latest_observation_period_end_date) - 365
-    maxMessage <- paste0("(end of database - 365 days)") # message for cohort attrition
-  } else if (isTRUE(useMaxStartDate) & !is.null(maxStartDate)) {
-    maxStartDate <- maxStartDate
-    maxMessage <- ""
-  }
-
-  if (is.null(startDate) & is.null(endDate) & useMaxStartDate == FALSE) {
-    tbl %>%
-      omopgenerics::recordCohortAttrition(reason = "Restrictions on pregnancy start and/or end date: NONE")
-  }
-
-  if (!is.null(startDate) & useMaxStartDate == TRUE) {
+filterStudyPeriodMinMaxStart <- function(tbl, startDate, useMaxStartDate, maxStartDate, maxMessage) {
+  if (!is.null(startDate) & isTRUE(useMaxStartDate)) {
     tbl <- tbl %>%
       dplyr::filter(
         .data$pregnancy_start_date >= as.Date(startDate),
@@ -267,7 +250,11 @@ filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, end
       omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start >= %s and <= %s %s", startDate, maxStartDate, maxMessage))
   }
 
-  if (!is.null(startDate) & useMaxStartDate == FALSE) {
+  return(tbl)
+}
+
+filterStudyPeriodMinStart <- function(tbl, startDate, useMaxStartDate) {
+  if (!is.null(startDate) & isFALSE(useMaxStartDate)) {
     tbl <- tbl %>%
       dplyr::filter(
         .data$pregnancy_start_date >= as.Date(startDate)
@@ -275,13 +262,44 @@ filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, end
       omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start >= %s", startDate))
   }
 
-  if (is.null(startDate) & useMaxStartDate == TRUE) {
+  return(tbl)
+}
+
+filterStudyPeriodMaxStart <- function(tbl, startDate, useMaxStartDate, maxStartDate, maxMessage) {
+  if (is.null(startDate) & isTRUE(useMaxStartDate)) {
     tbl <- tbl %>%
       dplyr::filter(
         .data$pregnancy_start_date <= maxStartDate
       ) %>%
       omopgenerics::recordCohortAttrition(reason = sprintf("Pregnancy start <= %s %s", maxStartDate, maxMessage))
   }
+
+  return(tbl)
+}
+
+filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, endDate, pregnancyCohortTableName) {
+
+  if (is.null(startDate) & is.null(endDate) & isFALSE(useMaxStartDate)) {
+    tbl %>%
+      omopgenerics::recordCohortAttrition(reason = "Restrictions on pregnancy start and/or end date: NONE")
+  }
+
+  # If a maxStartDate should be used, but none has been provided
+  if (isTRUE(useMaxStartDate) & is.null(maxStartDate)) {
+    cdm <- attr(tbl, "cdm_reference")
+    snap <- CDMConnector::snapshot(cdm = cdm)
+
+    maxStartDate <- as.Date(snap$latest_observation_period_end_date) - 365
+    maxMessage <- paste0("(end of database - 365 days)") # message for cohort attrition
+  } else if (isTRUE(useMaxStartDate) & !is.null(maxStartDate)) {
+    maxStartDate <- maxStartDate
+    maxMessage <- ""
+  }
+
+  tbl <- tbl %>%
+    filterStudyPeriodMinMaxStart(startDate, useMaxStartDate, maxStartDate, maxMessage) %>%
+    filterStudyPeriodMinStart(startDate, useMaxStartDate) %>%
+    filterStudyPeriodMaxStart(startDate, useMaxStartDate, maxStartDate, maxMessage)
 
   if (!is.null(endDate)) {
     tbl <- tbl %>%
@@ -293,7 +311,6 @@ filterStudyPeriod <- function(tbl, startDate, useMaxStartDate, maxStartDate, end
   }
 
   message(paste(getDateTime(), "Filtering: filterStudyPeriod() filtering complete"))
-
 
   tbl %>%
     dplyr::compute(name = pregnancyCohortTableName, temporary = FALSE)

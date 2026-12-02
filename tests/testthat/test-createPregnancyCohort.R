@@ -943,7 +943,103 @@ testthat::test_that("Filtering on startDate AND endDate goes as expected", {
 
   # Check of attrition table ----
   attrition_subset <- attrition_tbl %>%
-    dplyr::filter(reason_id == 12 | reason_id == 13) # 12, Pregnancy start >= 2019-12-31 and <= 2024-02-27 (end of database - 308 days); 13, Pregnancy end <= 2022-01-07
+    dplyr::filter(reason_id == 12 | reason_id == 13) # 12, Pregnancy start >= 2019-12-31; 13, Pregnancy end <= 2022-01-07
+
+  expect_equal(
+    attrition_subset %>%
+      dplyr::pull(excluded_records),
+    c(1, 3)
+  )
+
+  expect_equal(
+    attrition_subset %>%
+      dplyr::pull(excluded_subjects),
+    c(1, 1) # other pregnancy for subject 9 and 107 persist
+  )
+})
+
+testthat::test_that("Filtering on startDate + endDate + useMaxStartDate = TRUE + maxStartDate = NULL goes as expected", {
+  cdm <- PETConnector::createPregnancyCohort(
+    cdm = cdm,
+    petTable = "pregnancy",
+    petSchema = "main",
+    pregnancyCohortTableName = "pregnancy_cohort", # default
+    pregnancyCohortName = "pregnancy", # default
+    cohortDefinitionID = 101, # default
+    minGestationalDuration = 0, # default
+    maxGestationalDuration = 308, # default
+    minAge = 12, # default
+    maxAge = 55, # default
+    startDate = as.Date("2019-12-31", "%Y-%m-%d"),
+    useMaxStartDate = TRUE, # default
+    maxStartDate = NULL, # default
+    endDate = as.Date("2022-01-07", "%Y-%m-%d"),
+    samePregDiffDates = "None", # default
+    sex = "Female", # default
+    outcomeIds = NULL, # default
+    .softValidation = FALSE # default
+  )
+
+  attrition_tbl <- omopgenerics::attrition(cdm[["pregnancy_cohort"]])
+
+  pregnancy_cohort <- cdm[["pregnancy_cohort"]] %>%
+    dplyr::collect()
+
+  # Sanity that only those pregnancies included with defaults are included here
+  expect_equal(
+    nrow(dplyr::anti_join(pregnancy_cohort, includedWithDefaults)),
+    0
+  )
+
+  # With startDate and endDate values, we expect 6 pregnancies in pregnancy_extension table ----
+  expect_equal(
+    nrow(pregnancy_cohort),
+    6
+  )
+
+  # Pregnancy ends after our endDate ----
+  outsideStartEnd <- pregnancy_cohort %>%
+    dplyr::filter(
+      (subject_id == 18 & pregnancy_id == 11)
+      | (subject_id == 9 & pregnancy_id == 5)
+      | (subject_id == 17 & pregnancy_id == 10)
+      | (subject_id == 107 & pregnancy_id == 48)
+    )
+
+  expect_equal(
+    nrow(outsideStartEnd),
+    0
+  )
+
+  onStartEnd <- pregnancy_cohort %>%
+    dplyr::filter(
+      (subject_id == 14 & pregnancy_id == 8)
+      | (subject_id == 11 & pregnancy_id == 6)
+      | (subject_id == 100 & pregnancy_id == 100)
+      | (subject_id == 102 & pregnancy_id == 71)
+      | (subject_id == 107 & pregnancy_id == 47)
+    )
+
+  expect_equal(
+    nrow(onStartEnd), # to sanity check that these specifically are still included
+    5
+  )
+
+  # Check of attrition table ----
+  attrition_subset <- attrition_tbl %>%
+    dplyr::filter(reason_id == 12 | reason_id == 13) %>% # 12, Pregnancy start >= 2019-12-31 and <= 2024-01-01 (end of database - 365 days); 13, Pregnancy end <= 2022-01-07
+    dplyr::filter(
+      reason == "Pregnancy start >= 2019-12-31 and <= 2024-01-01 (end of database - 365 days)" # sanity check that both start and end are included
+      | reason == "Pregnancy end <= 2022-01-07"
+      )
+
+  expect_equal(
+    nrow(
+      attrition_subset
+    )
+    ,
+    2
+  )
 
   expect_equal(
     attrition_subset %>%
