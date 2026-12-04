@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">PETConnector</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -50,6 +50,8 @@
 <span>  minAge <span class="op">=</span> <span class="fl">12</span>,</span>
 <span>  maxAge <span class="op">=</span> <span class="fl">55</span>,</span>
 <span>  startDate <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  useMaxStartDate <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  maxStartDate <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  endDate <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sex <span class="op">=</span> <span class="st">"Female"</span>,</span>
 <span>  outcomeIds <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -107,6 +109,14 @@
 
 <dt id="arg-startdate">startDate<a class="anchor" aria-label="anchor" href="#arg-startdate"></a></dt>
 <dd><p>(<code>Date(1)</code>: <code>NULL</code>) Earliest pregnancy start date to include, e.g. as.Date("2001-09-20", "%Y-%m-%d")</p></dd>
+
+
+<dt id="arg-usemaxstartdate">useMaxStartDate<a class="anchor" aria-label="anchor" href="#arg-usemaxstartdate"></a></dt>
+<dd><p>(<code>logical(1)</code>: <code>FALSE</code>) Should an upper limit be used for the start date? Default is FALSE!</p></dd>
+
+
+<dt id="arg-maxstartdate">maxStartDate<a class="anchor" aria-label="anchor" href="#arg-maxstartdate"></a></dt>
+<dd><p>(<code>Date(1)</code>: <code>NULL</code>) The maximum start date to include when useMaxStartDate is TRUE! If left NULL, maxStartDate will be calculated as end of database - 365.  Otherwise provide a date, e.g. as.Date("2001-09-20", "%Y-%m-%d")</p></dd>
 
 
 <dt id="arg-enddate">endDate<a class="anchor" aria-label="anchor" href="#arg-enddate"></a></dt>

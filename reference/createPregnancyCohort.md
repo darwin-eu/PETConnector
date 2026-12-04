@@ -19,6 +19,8 @@ createPregnancyCohort(
   minAge = 12,
   maxAge = 55,
   startDate = NULL,
+  useMaxStartDate = FALSE,
+  maxStartDate = NULL,
   endDate = NULL,
   sex = "Female",
   outcomeIds = NULL,
@@ -87,6 +89,18 @@ createPregnancyCohort(
 - startDate:
 
   (`Date(1)`: `NULL`) Earliest pregnancy start date to include, e.g.
+  as.Date("2001-09-20", "%Y-%m-%d")
+
+- useMaxStartDate:
+
+  (`logical(1)`: `FALSE`) Should an upper limit be used for the start
+  date? Default is FALSE!
+
+- maxStartDate:
+
+  (`Date(1)`: `NULL`) The maximum start date to include when
+  useMaxStartDate is TRUE! If left NULL, maxStartDate will be calculated
+  as end of database - 365. Otherwise provide a date, e.g.
   as.Date("2001-09-20", "%Y-%m-%d")
 
 - endDate:
